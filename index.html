@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="汇率换算">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<title>汇率换算</title>
+<style>
+:root{
+  --bg:#f5f5f7; --card:#ffffff; --text:#111318; --muted:#858c99; --faint:#b1b7c1;
+  --line:#e7e8ed; --line-strong:#d8dae1; --input-bg:#f2f3f6;
+  --accent:#2757d0; --accent-soft:#eaf0ff;
+  --danger:#f04438; --ok:#22b573; --warn:#e09a2d;
+  --toast-bg:rgba(18,20,26,.92); --toast-fg:#ffffff;
+  --shadow:0 1px 2px rgba(16,24,40,.04);
+  --shadow-lg:0 2px 10px rgba(16,24,40,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1115; --card:#181a1f; --text:#eef0f4; --muted:#8d94a2; --faint:#5f6572;
+    --line:#25282f; --line-strong:#2f333b; --input-bg:#20232a;
+    --accent:#7aa2ff; --accent-soft:#1b2740;
+    --danger:#ff5a4f; --ok:#34d399; --warn:#fbbf24;
+    --toast-bg:rgba(238,241,246,.95); --toast-fg:#111318;
+    --shadow:0 1px 2px rgba(0,0,0,.4);
+    --shadow-lg:0 2px 12px rgba(0,0,0,.5);
+  }
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0; padding:0}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+button{font:inherit; color:inherit; cursor:pointer}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.app{max-width:480px; margin:0 auto; padding:calc(20px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom))}
+
+/* ---------- header ---------- */
+header{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; padding:10px 4px 22px}
+.brand-block{min-width:0}
+.eyebrow{display:flex; align-items:center; gap:7px; margin:0 0 7px; color:var(--accent); font-size:9px; font-weight:750; letter-spacing:1.8px}
+.eyebrow span{width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 4px var(--accent-soft)}
+h1{margin:0; font-size:29px; font-weight:780; letter-spacing:-.8px; line-height:1.08}
+#status{margin:10px 0 0; font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:7px; min-height:14px; letter-spacing:.1px; white-space:nowrap}
+#status::before{
+  content:''; flex:none; width:6px; height:6px; border-radius:50%;
+  background:var(--ok); box-shadow:0 0 0 3px rgba(31,196,142,.15);
+}
+#status.loading::before{background:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); animation:blink 1s ease-in-out infinite}
+#status.offline::before{background:var(--warn); box-shadow:0 0 0 3px rgba(240,163,58,.16)}
+@keyframes blink{50%{opacity:.35}}
+.actions{display:flex; align-items:center; gap:8px; flex:none; padding-top:0}
+.add-btn-top{
+  width:42px; height:42px; border-radius:50%; border:none; padding:0;
+  display:grid; place-items:center; color:var(--accent);
+  background:var(--accent-soft); box-shadow:none; transition:transform .12s, filter .15s;
+}
+.add-btn-top:active{transform:scale(.93); filter:brightness(.95)}
+
+/* ---------- cards ---------- */
+#cards{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-items:stretch}
+.card-wrap{
+  position:relative; border-radius:18px; overflow:hidden; background:transparent; height:100%;
+  transition:opacity .16s, transform .16s;
+}
+.card-wrap.removing{opacity:0; transform:translateX(-18px) scale(.98)}
+.card-wrap.active{grid-column:1 / -1; order:-1}
+.card-wrap.active .drag-handle,
+.card-wrap.active .desk-del,
+.card-wrap.active .swipe-actions{display:none}
+.card{
+  position:relative; height:100%;
+  display:flex; flex-direction:column; align-items:stretch; gap:3px;
+  padding:12px 13px 13px;
+  background:var(--card); border:none; box-shadow:none;
+  border-radius:18px; touch-action:pan-y;
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+  will-change:transform; transition:transform .24s cubic-bezier(.2,.8,.2,1);
+}
+.top-row{display:flex; align-items:flex-start; gap:6px; min-height:28px}
+.card .flag{width:26px; font-size:26px; line-height:1; text-align:center; flex:none}
+.base-tag{display:none; flex:none; align-self:center; font-style:normal; font-size:9px; font-weight:700; letter-spacing:.2px; color:var(--accent); background:var(--accent-soft); padding:2px 6px; border-radius:6px}
+.card-wrap.active .base-tag{display:inline-block}
+
+/* 基准货币卡片：国旗独立一行 + 下方左右布局 */
+.card-wrap.active .card{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:
+    "top amount"
+    "name amount"
+    "rate amount";
+  align-items:center; column-gap:7px; row-gap:3px;
+  padding:22px 16px;
+  isolation:isolate;
+}
+.card-wrap.active .card::before{
+  content:''; position:absolute; inset:10px 14px auto auto;
+  width:20px; height:20px;
+  background:radial-gradient(circle, color-mix(in srgb, var(--accent) 42%, var(--card)) 1.8px, transparent 2.3px) 0 0 / 10px 10px;
+  z-index:-1; pointer-events:none;
+}
+.card-wrap.active .top-row{grid-area:top; display:flex; align-items:center; gap:7px; min-height:0}
+.card-wrap.active .flag{width:34px; font-size:34px}
+.card-wrap.active .base-tag{font-size:10px; padding:3px 7px}
+.card-wrap.active .code-line{grid-area:name; align-self:end; gap:6px}
+.card-wrap.active .cur-name{font-size:19px}
+.card-wrap.active .cur-meta{font-size:12px}
+.card-wrap.active .rate-line{grid-area:rate; align-self:start; font-size:12px; margin-top:4px}
+.card-wrap.active .amt{grid-area:amount; align-self:end; justify-self:end; width:184px; padding:0; font-size:48px; line-height:1.05; text-align:right; letter-spacing:.8px}
+.code-line{display:flex; align-items:baseline; gap:5px; white-space:nowrap; min-width:0; line-height:1.25}
+.cur-name{min-width:0; font-size:15px; font-weight:400; color:var(--text); overflow:hidden; text-overflow:ellipsis}
+.cur-meta{flex:none; font-size:11px; font-weight:400; color:var(--muted); letter-spacing:.1px; white-space:nowrap}
+.rate-line{margin-top:0; font-size:10.5px; color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; letter-spacing:.05px}
+.amt{
+  width:100%; min-width:0; max-width:none; padding:1px 0 0;
+  border:none; border-radius:0; background:transparent; color:var(--text);
+  font:inherit; font-size:24px; font-weight:700; text-align:left; line-height:1.25;
+  font-variant-numeric:tabular-nums; letter-spacing:-.2px; outline:none;
+  caret-color:var(--accent); touch-action:pan-y;
+  user-select:text; -webkit-user-select:text; -webkit-appearance:none; appearance:none;
+  transition:color .15s;
+}
+.amt:focus{box-shadow:none}
+
+.desk-del{
+  display:none; width:24px; height:24px; padding:0; border:none; border-radius:7px;
+  background:transparent; color:var(--faint); font-size:16px; line-height:1; place-items:center;
+  margin-left:auto; flex:none; align-self:center; transition:background .15s, color .15s;
+}
+.desk-del:hover{background:var(--input-bg); color:var(--danger)}
+@media (hover:hover) and (pointer:fine){
+  .desk-del{display:grid}
+  .top-row .desk-del + .drag-handle{margin-left:0}
+}
+
+/* 滑动删除：圆形按钮随滑动进度由小变大，靠左几像素 */
+.swipe-actions{
+  position:absolute; top:0; right:0; bottom:0; width:62px;
+  display:flex; align-items:center; justify-content:flex-start;
+  padding:5px 0 5px 8px; box-sizing:border-box;
+  background:transparent;
+  opacity:0; pointer-events:none; transition:opacity .1s ease;
+}
+.card-wrap.reveal .swipe-actions{opacity:1; pointer-events:auto}
+.swipe-del{
+  height:100%; max-height:54px; aspect-ratio:1 / 1; flex:none;
+  border:none; border-radius:50%; padding:0; margin:0;
+  background:var(--danger); color:#fff;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+  font:inherit; font-size:10px; font-weight:650; letter-spacing:.4px; line-height:1;
+  transform:scale(var(--s, .3)); transform-origin:center center;
+  transition:transform .16s ease, filter .15s ease;
+  box-shadow:0 3px 10px rgba(240,68,56,.25);
+}
+.swipe-del svg{width:15px; height:15px; display:block; flex:none}
+.swipe-del span{display:block}
+.swipe-del:active{filter:brightness(.92)}
+
+/* 拖动手柄（常驻，可随时拖动卡片排序） */
+.drag-handle{
+  display:grid; width:22px; height:28px; align-items:start; justify-items:center; padding:0; margin:0 0 0 auto;
+  border:none; background:transparent; color:var(--faint);
+  font:inherit; font-size:18px; line-height:1; letter-spacing:-1px; flex:none;
+  cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none;
+  -webkit-tap-highlight-color:transparent; transition:color .15s;
+}
+.drag-handle:active,
+body.reordering .drag-handle{color:var(--accent); cursor:grabbing}
+
+/* 拖动中 */
+body.reordering{-webkit-user-select:none; user-select:none}
+body.reordering .card-wrap{cursor:grabbing}
+
+footer{margin-top:24px; text-align:center; font-size:10.5px; color:var(--faint); line-height:1.85}
+.foot-note{margin:0; letter-spacing:.2px}
+.reset-link{opacity:.72}
+.reset-link{
+  display:inline-block; margin-top:4px; padding:5px 10px;
+  border:none; background:transparent; color:var(--faint);
+  font:inherit; font-size:11px; letter-spacing:.2px; cursor:pointer;
+  -webkit-tap-highlight-color:transparent; transition:color .15s;
+}
+.reset-link:active{color:var(--muted)}
+
+/* ---------- sheet ---------- */
+.sheet-wrap{position:fixed; inset:0; z-index:50; display:flex; align-items:flex-end; justify-content:center}
+.sheet-wrap[hidden]{display:none}
+.sheet-mask{position:absolute; inset:0; background:rgba(7,10,16,.42); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); animation:fade .2s ease}
+.sheet{
+  position:relative; width:100%; max-width:480px; max-height:84vh; max-height:84dvh;
+  display:flex; flex-direction:column; gap:11px;
+  background:var(--card); border-radius:22px 22px 0 0;
+  padding:8px 16px calc(14px + env(safe-area-inset-bottom));
+  box-shadow:0 -12px 48px rgba(0,0,0,.22); animation:up .28s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(100%)}}
+.sheet-handle{width:38px; height:4.5px; border-radius:3px; background:var(--line-strong); margin:2px auto 0; flex:none}
+.sheet-head{display:flex; align-items:center; justify-content:space-between; flex:none; padding:2px 2px 0}
+.sheet-head h2{margin:0; font-size:17.5px; font-weight:740; letter-spacing:.1px}
+#sheetClose{
+  border:none; border-radius:10px; background:var(--accent-soft); color:var(--accent);
+  font-size:13px; font-weight:650; padding:6px 12px;
+}
+.search-box{position:relative; flex:none}
+.search-box svg{position:absolute; left:13px; top:50%; transform:translateY(-50%); color:var(--faint); pointer-events:none}
+#search{
+  width:100%; padding:11px 14px 11px 39px; border-radius:13px; border:1.5px solid transparent;
+  background:var(--input-bg); color:var(--text); font:inherit; font-size:16px; outline:none;
+  -webkit-appearance:none; appearance:none; transition:border-color .15s, background .15s;
+}
+#search:focus{border-color:var(--accent); background:var(--card)}
+#search::placeholder{color:var(--faint)}
+.sheet-body{overflow-y:auto; -webkit-overflow-scrolling:touch; padding-bottom:6px; margin:0 -2px; padding-left:2px; padding-right:2px}
+.sec-title{font-size:12px; font-weight:660; color:var(--muted); letter-spacing:.6px; margin:12px 2px 9px}
+.rec-list{display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+.rec-chip{
+  display:flex; flex-direction:column; align-items:center; gap:5px; padding:10px 2px 9px;
+  border-radius:12px; background:var(--input-bg); border:1.5px solid transparent; color:var(--text);
+  transition:border-color .15s, background .15s, color .15s, transform .1s;
+}
+.rec-chip:active{transform:scale(.95)}
+.rec-chip .flag{font-size:21px; line-height:1.05}
+.rec-chip b{font-size:12.5px; font-weight:660; letter-spacing:.2px}
+.rec-chip.on{border-color:var(--accent); background:var(--accent-soft); color:var(--accent)}
+.cur-list{display:flex; flex-direction:column}
+.cur-row{display:flex; align-items:center; gap:10px; padding:11px 4px; border-bottom:1px solid var(--line); cursor:pointer; border-radius:0}
+.cur-row:last-child{border-bottom:none}
+.cur-row:active{background:var(--input-bg)}
+@media (hover:hover) and (pointer:fine){ .cur-row:hover{background:var(--input-bg)} }
+.cur-row .flag{font-size:21px; width:27px; text-align:center; flex:none}
+.cur-row .meta{flex:1; min-width:0; display:flex; align-items:baseline; gap:8px}
+.cur-row .meta b{font-size:15px; font-weight:710; width:46px; flex:none; letter-spacing:.2px}
+.cur-row .meta span{font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.cur-row .state{flex:none; font-size:12.5px; font-weight:650; color:var(--accent); background:var(--accent-soft); padding:5px 10px; border-radius:9px}
+.cur-row.added .state{color:var(--faint); background:var(--input-bg); font-weight:550}
+.empty{padding:28px 0; text-align:center; font-size:13px; color:var(--muted)}
+
+/* ---------- toast ---------- */
+.toast{
+  position:fixed; left:50%; bottom:calc(32px + env(safe-area-inset-bottom)); z-index:60;
+  transform:translate(-50%, 10px); padding:10px 18px; border-radius:22px;
+  background:var(--toast-bg); color:var(--toast-fg); font-size:13px; font-weight:550; white-space:nowrap;
+  box-shadow:0 10px 28px rgba(0,0,0,.22);
+  opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
+}
+.toast.show{opacity:1; transform:translate(-50%, 0)}
+
+@media (max-width:345px){
+  .app{padding-left:10px; padding-right:10px}
+  #cards{gap:8px}
+  .card{gap:3px; padding:11px 10px 11px}
+  .top-row{min-height:26px; gap:5px}
+  .card .flag{width:23px; font-size:23px}
+  .drag-handle{height:26px}
+  .cur-name{font-size:14px}
+  .cur-meta{font-size:10px}
+  .amt{font-size:21px}
+  .rate-line{font-size:9.5px}
+  .card-wrap.active .card{column-gap:5px; padding:23px 12px}
+  .card-wrap.active .top-row{gap:6px}
+  .card-wrap.active .flag{width:30px; font-size:30px}
+  .card-wrap.active .base-tag{font-size:9px; padding:2px 5px}
+  .card-wrap.active .cur-name{font-size:16px}
+  .card-wrap.active .cur-meta{font-size:11px}
+  .card-wrap.active .rate-line{font-size:11px}
+  .card-wrap.active .amt{width:132px; font-size:40px}
+  h1{font-size:24px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand-block">
+      <div class="eyebrow"><span></span> FX DAILY RATES</div>
+      <h1>汇率换算</h1>
+      <p id="status">正在加载汇率…</p>
+    </div>
+    <div class="actions">
+      <button id="addBtn" class="add-btn-top" aria-label="添加货币" title="添加货币">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="cards"></main>
+  <footer>
+    <p class="foot-note">汇率仅供参考，不构成交易依据</p>
+    <button id="clearBtn" class="reset-link" type="button">重置为默认</button>
+  </footer>
+</div>
+
+<div id="sheet" class="sheet-wrap" hidden>
+  <div class="sheet-mask" id="sheetMask"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-label="添加货币">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2>添加常用货币</h2>
+      <button id="sheetClose">完成</button>
+    </div>
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+      <input id="search" type="search" inputmode="search" placeholder="搜索名称或代码，如 日元 / JPY" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </div>
+    <div class="sheet-body">
+      <div id="recWrap">
+        <div class="sec-title">常用推荐</div>
+        <div id="recList" class="rec-list"></div>
+      </div>
+      <div class="sec-title" id="allTitle">全部货币</div>
+      <div id="curList" class="cur-list"></div>
+    </div>
+  </section>
+</div>
+
+<div id="toast" class="toast"></div>
+<script type="module" src="app.js?v=59"></script>
+</body>
+</html>
